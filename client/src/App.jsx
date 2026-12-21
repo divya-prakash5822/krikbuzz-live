@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Bot, List, MessageSquare, Target } from 'lucide-react';
 import { apiRequest, clearAuthSession, getStoredToken, getStoredUser } from './api.js';
 import { useMatchSocket } from './hooks/useMatchSocket.js';
+import AuthPage from './components/AuthPage.jsx';
 import Header from './components/Header.jsx';
 import Scoreboard from './components/Scoreboard.jsx';
 import BallFeed from './components/BallFeed.jsx';
@@ -10,7 +11,6 @@ import PredictionsPanel from './components/PredictionsPanel.jsx';
 import ChatPanel from './components/ChatPanel.jsx';
 import AskPanel from './components/AskPanel.jsx';
 import AdminControls from './components/AdminControls.jsx';
-import AuthModal from './components/AuthModal.jsx';
 
 const MATCH_ID = 'demo';
 
@@ -23,7 +23,6 @@ const TABS = [
 
 export default function App() {
   const [user, setUser] = useState(() => getStoredUser());
-  const [showAuth, setShowAuth] = useState(false);
   const [activeTab, setActiveTab] = useState('live');
   const [desktopSideTab, setDesktopSideTab] = useState('predict');
 
@@ -133,13 +132,29 @@ export default function App() {
     clearAuthSession();
     setUser(null);
     setMyPredictions([]);
+    setActiveTab('live');
   }
 
+  // First screen: IPL Stadium Login / Sign Up Page
+  if (!user) {
+    return (
+      <AuthPage
+        match={match}
+        scorecard={scorecard}
+        onSuccess={(loggedInUser) => {
+          setUser(loggedInUser);
+          loadMatchData();
+        }}
+      />
+    );
+  }
+
+  // Authenticated view: Full IPL-themed Live Match Centre Dashboard
   return (
-    <div className="min-h-screen bg-[#0B1220] text-slate-100 pb-20 lg:pb-8">
+    <div className="stadium-dashboard-bg pb-20 lg:pb-8">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-emerald-500 focus:px-3 focus:py-2 focus:text-xs focus:font-bold focus:text-slate-950"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-amber-400 focus:px-3 focus:py-2 focus:text-xs focus:font-bold focus:text-slate-950"
       >
         Skip to match centre
       </a>
@@ -148,18 +163,17 @@ export default function App() {
         user={user}
         wsStatus={wsStatus}
         replayedNotice={replayedNotice}
-        onOpenAuth={() => setShowAuth(true)}
         onLogout={handleLogout}
       />
 
       <main id="main-content" className="mx-auto max-w-6xl px-3 py-4 sm:px-5 space-y-4">
         {loadError && (
-          <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-300">
+          <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-rose-500/40 bg-rose-950/60 px-4 py-3 text-xs text-rose-200 backdrop-blur-md">
             <span>{loadError}</span>
             <button
               type="button"
               onClick={loadMatchData}
-              className="rounded-lg bg-rose-500/20 px-2.5 py-1 font-semibold hover:bg-rose-500/30 cursor-pointer"
+              className="rounded-lg bg-rose-500/25 px-2.5 py-1 font-bold hover:bg-rose-500/35 cursor-pointer"
             >
               Retry
             </button>
@@ -195,7 +209,7 @@ export default function App() {
               myPredictions={myPredictions}
               leaderboard={leaderboard}
               onPredicted={(p) => setMyPredictions((prev) => [p, ...prev])}
-              onRequireAuth={() => setShowAuth(true)}
+              onRequireAuth={handleLogout}
             />
           )}
           {activeTab === 'chat' && (
@@ -206,21 +220,25 @@ export default function App() {
               onSent={(m) =>
                 setChatMessages((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]))
               }
-              onRequireAuth={() => setShowAuth(true)}
+              onRequireAuth={handleLogout}
             />
           )}
           {activeTab === 'ask' && <AskPanel matchId={MATCH_ID} />}
         </div>
 
-        {/* Desktop view: 2-column match centre */}
+        {/* Desktop view: 2-column stadium match centre */}
         <div className="hidden lg:grid lg:grid-cols-12 lg:gap-5 lg:items-start">
           <div className="lg:col-span-7 space-y-4">
             <BallFeed balls={balls} />
             <ScorecardTable scorecard={scorecard} />
           </div>
 
-          <div className="lg:col-span-5 space-y-4 sticky top-[72px]">
-            <div className="grid grid-cols-3 gap-1 rounded-xl border border-slate-800 bg-[#131C2E] p-1" role="tablist" aria-label="Interactive match tools">
+          <div className="lg:col-span-5 space-y-4 sticky top-[76px]">
+            <div
+              className="cricket-card grid grid-cols-3 gap-1 rounded-2xl p-1.5"
+              role="tablist"
+              aria-label="Interactive match tools"
+            >
               {[
                 { id: 'predict', label: 'Predict', icon: Target },
                 { id: 'chat', label: 'Fan Chat', icon: MessageSquare },
@@ -235,10 +253,10 @@ export default function App() {
                     role="tab"
                     aria-selected={active}
                     onClick={() => setDesktopSideTab(tab.id)}
-                    className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-bold transition-colors cursor-pointer ${
+                    className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-extrabold transition-all cursor-pointer ${
                       active
-                        ? 'bg-emerald-500 text-slate-950'
-                        : 'text-slate-400 hover:text-white'
+                        ? 'ipl-gold-btn'
+                        : 'text-slate-300 hover:bg-slate-800/60 hover:text-white'
                     }`}
                   >
                     <Icon className="h-3.5 w-3.5" aria-hidden="true" />
@@ -256,7 +274,7 @@ export default function App() {
                 myPredictions={myPredictions}
                 leaderboard={leaderboard}
                 onPredicted={(p) => setMyPredictions((prev) => [p, ...prev])}
-                onRequireAuth={() => setShowAuth(true)}
+                onRequireAuth={handleLogout}
               />
             )}
             {desktopSideTab === 'chat' && (
@@ -267,7 +285,7 @@ export default function App() {
                 onSent={(m) =>
                   setChatMessages((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]))
                 }
-                onRequireAuth={() => setShowAuth(true)}
+                onRequireAuth={handleLogout}
               />
             )}
             {desktopSideTab === 'ask' && <AskPanel matchId={MATCH_ID} />}
@@ -278,7 +296,7 @@ export default function App() {
       {/* Mobile bottom tab navigation */}
       <nav
         aria-label="Match centre sections"
-        className="fixed bottom-0 inset-x-0 z-30 border-t border-slate-800 bg-[#0B1220]/95 backdrop-blur-md lg:hidden"
+        className="fixed bottom-0 inset-x-0 z-30 border-t border-amber-400/20 bg-[#060d18]/90 backdrop-blur-xl lg:hidden"
       >
         <div className="mx-auto grid max-w-md grid-cols-4 px-2 py-1.5" role="tablist">
           {TABS.map((tab) => {
@@ -292,7 +310,7 @@ export default function App() {
                 aria-selected={active}
                 onClick={() => setActiveTab(tab.id)}
                 className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[10px] font-bold transition-colors cursor-pointer ${
-                  active ? 'text-emerald-400 bg-emerald-500/10' : 'text-slate-400'
+                  active ? 'text-amber-300 bg-amber-400/15' : 'text-slate-400'
                 }`}
               >
                 <Icon className="h-4.5 w-4.5" aria-hidden="true" />
@@ -302,13 +320,6 @@ export default function App() {
           })}
         </div>
       </nav>
-
-      {showAuth && (
-        <AuthModal
-          onClose={() => setShowAuth(false)}
-          onSuccess={(u) => setUser(u)}
-        />
-      )}
     </div>
   );
 }

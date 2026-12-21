@@ -37,8 +37,8 @@ export default function ChatPanel({ matchId, messages, user, onSent, onRequireAu
   }
 
   return (
-    <div className="flex flex-col rounded-2xl border border-slate-800 bg-[#131C2E] overflow-hidden h-[520px]">
-      <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
+    <div className="cricket-card flex flex-col rounded-2xl overflow-hidden h-[520px]">
+      <div className="flex items-center justify-between border-b border-slate-700/60 bg-slate-950/45 px-4 py-3">
         <div className="flex items-center gap-2">
           <MessageSquare className="h-4.5 w-4.5 text-emerald-400" aria-hidden="true" />
           <h2 className="text-sm font-bold text-white">Fan Chat</h2>

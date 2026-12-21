@@ -26,7 +26,7 @@ export default function AdminControls({ matchId, simulatorRunning, onStatusChang
   return (
     <section
       aria-label="Admin simulator controls"
-      className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-4"
+      className="rounded-2xl border border-amber-400/35 bg-gradient-to-r from-amber-500/15 via-slate-950/75 to-amber-500/10 p-4 backdrop-blur-md shadow-lg shadow-black/30"
     >
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
         <div className="flex items-center gap-2">

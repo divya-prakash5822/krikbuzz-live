@@ -56,7 +56,7 @@ export default function PredictionsPanel({
   return (
     <div className="space-y-4">
       {/* Prediction Card */}
-      <div className="rounded-2xl border border-slate-800 bg-[#131C2E] p-4">
+      <div className="cricket-card rounded-2xl p-4">
         <div className="flex items-center justify-between gap-2 mb-3">
           <div className="flex items-center gap-2">
             <Target className="h-4.5 w-4.5 text-amber-400" aria-hidden="true" />
@@ -174,8 +174,8 @@ export default function PredictionsPanel({
       </div>
 
       {/* Live Leaderboard */}
-      <div className="rounded-2xl border border-slate-800 bg-[#131C2E] overflow-hidden">
-        <div className="flex items-center gap-2 border-b border-slate-800 px-4 py-3">
+      <div className="cricket-card rounded-2xl overflow-hidden">
+        <div className="flex items-center gap-2 border-b border-slate-700/60 bg-slate-950/45 px-4 py-3">
           <Trophy className="h-4.5 w-4.5 text-amber-400" aria-hidden="true" />
           <h2 className="text-sm font-bold text-white">Live Leaderboard</h2>
         </div>
