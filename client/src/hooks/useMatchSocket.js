@@ -8,8 +8,15 @@ export function useMatchSocket(matchId, initialSeq = 0, handlers = {}) {
   const [status, setStatus] = useState('connecting'); // connecting | live | reconnecting | offline
   const [replayedNotice, setReplayedNotice] = useState(null);
   const lastSeqRef = useRef(initialSeq);
+  const activeMatchRef = useRef(matchId);
   const handlersRef = useRef(handlers);
   handlersRef.current = handlers;
+
+  // Reset sequence tracking cleanly when the user switches to a different live match.
+  if (activeMatchRef.current !== matchId) {
+    activeMatchRef.current = matchId;
+    lastSeqRef.current = 0;
+  }
 
   useEffect(() => {
     if (initialSeq > lastSeqRef.current) {

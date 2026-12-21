@@ -36,16 +36,11 @@ export default function AuthPage({ match, scorecard, onSuccess }) {
     }
   }
 
-  function fillDemo(role) {
+  function fillDemoFan() {
     setMode('login');
     setError('');
-    if (role === 'fan') {
-      setEmail('fan@krikbuzz.live');
-      setPassword('Fan@1234');
-    } else {
-      setEmail('admin@krikbuzz.live');
-      setPassword('Admin@1234');
-    }
+    setEmail('fan@krikbuzz.live');
+    setPassword('Fan@1234');
   }
 
   return (
@@ -291,31 +286,19 @@ export default function AuthPage({ match, scorecard, onSuccess }) {
               </button>
             </form>
 
-            {/* Quick demo account pills */}
+            {/* Safe demo fan pass (admin credentials are never exposed in client UI) */}
             <div className="mt-5 border-t border-slate-800/80 pt-4">
-              <p className="mb-2.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                One-Click Demo Passes
-              </p>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => fillDemo('fan')}
-                  className="flex items-center justify-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs font-bold text-emerald-300 hover:bg-emerald-500/20 transition-colors cursor-pointer"
-                >
-                  <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Demo Fan</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => fillDemo('admin')}
-                  className="flex items-center justify-center gap-1.5 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs font-bold text-amber-300 hover:bg-amber-500/20 transition-colors cursor-pointer"
-                >
-                  <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Demo Admin</span>
-                </button>
-              </div>
-              <p className="mt-2 text-center text-[10px] text-slate-500">
-                Fills credentials instantly — click <strong className="text-slate-400">Open Live Dashboard</strong> to enter.
+              <button
+                type="button"
+                onClick={fillDemoFan}
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2.5 text-xs font-bold text-emerald-300 hover:bg-emerald-500/20 transition-colors cursor-pointer"
+              >
+                <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Try Demo Fan Account</span>
+              </button>
+              <p className="mt-2 flex items-center justify-center gap-1.5 text-center text-[10px] text-slate-400">
+                <ShieldCheck className="h-3 w-3 text-amber-400 shrink-0" aria-hidden="true" />
+                <span>Admin credentials are kept server-side and never embedded in the UI.</span>
               </p>
             </div>
           </div>

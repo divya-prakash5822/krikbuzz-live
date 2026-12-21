@@ -4,6 +4,7 @@ import { apiRequest, clearAuthSession, getStoredToken, getStoredUser } from './a
 import { useMatchSocket } from './hooks/useMatchSocket.js';
 import AuthPage from './components/AuthPage.jsx';
 import Header from './components/Header.jsx';
+import MatchSwitcher from './components/MatchSwitcher.jsx';
 import Scoreboard from './components/Scoreboard.jsx';
 import BallFeed from './components/BallFeed.jsx';
 import ScorecardTable from './components/ScorecardTable.jsx';
@@ -12,7 +13,7 @@ import ChatPanel from './components/ChatPanel.jsx';
 import AskPanel from './components/AskPanel.jsx';
 import AdminControls from './components/AdminControls.jsx';
 
-const MATCH_ID = 'demo';
+const DEFAULT_MATCH_ID = 'demo';
 
 const TABS = [
   { id: 'live', label: 'Live', icon: List },
@@ -23,6 +24,8 @@ const TABS = [
 
 export default function App() {
   const [user, setUser] = useState(() => getStoredUser());
+  const [matchId, setMatchId] = useState(DEFAULT_MATCH_ID);
+  const [matches, setMatches] = useState([]);
   const [activeTab, setActiveTab] = useState('live');
   const [desktopSideTab, setDesktopSideTab] = useState('predict');
 
@@ -34,14 +37,25 @@ export default function App() {
   const [myPredictions, setMyPredictions] = useState([]);
   const [loadError, setLoadError] = useState('');
 
-  const loadMatchData = useCallback(async () => {
+  const loadMatchesList = useCallback(async () => {
+    try {
+      const res = await apiRequest('/api/matches');
+      setMatches(res.matches || []);
+    } catch {
+      // Non-fatal; active match fetch surfaces errors.
+    }
+  }, []);
+
+  const loadMatchData = useCallback(async (targetId = matchId) => {
     try {
       setLoadError('');
-      const [matchRes, chatRes, lbRes] = await Promise.all([
-        apiRequest(`/api/matches/${MATCH_ID}`),
-        apiRequest(`/api/matches/${MATCH_ID}/chat`),
-        apiRequest(`/api/matches/${MATCH_ID}/leaderboard`),
+      const [listRes, matchRes, chatRes, lbRes] = await Promise.all([
+        apiRequest('/api/matches'),
+        apiRequest(`/api/matches/${targetId}`),
+        apiRequest(`/api/matches/${targetId}/chat`),
+        apiRequest(`/api/matches/${targetId}/leaderboard`),
       ]);
+      setMatches(listRes.matches || []);
       setMatch(matchRes.match);
       setScorecard(matchRes.scorecard);
       setBalls(matchRes.balls || []);
@@ -50,23 +64,32 @@ export default function App() {
     } catch (err) {
       setLoadError(err.message || 'Failed to load live match data.');
     }
-  }, []);
+  }, [matchId]);
 
-  const loadMyPredictions = useCallback(async () => {
+  const loadMyPredictions = useCallback(async (targetId = matchId) => {
     if (!getStoredToken()) {
       setMyPredictions([]);
       return;
     }
     try {
-      const res = await apiRequest(`/api/matches/${MATCH_ID}/predictions/me`);
+      const res = await apiRequest(`/api/matches/${targetId}/predictions/me`);
       setMyPredictions(res.predictions || []);
     } catch {
       setMyPredictions([]);
     }
-  }, []);
+  }, [matchId]);
 
   useEffect(() => {
-    loadMatchData();
+    loadMatchData(matchId);
+  }, [matchId, loadMatchData]);
+
+  // Refresh the compact match switcher cards periodically so inactive scores stay fresh.
+  useEffect(() => {
+    const t = setInterval(loadMatchesList, 9000);
+    return () => clearInterval(t);
+  }, [loadMatchesList]);
+
+  useEffect(() => {
     if (getStoredToken()) {
       apiRequest('/api/auth/me')
         .then((res) => setUser(res.user))
@@ -75,24 +98,28 @@ export default function App() {
           setUser(null);
         });
     }
-  }, [loadMatchData]);
+  }, []);
 
   useEffect(() => {
-    if (user) loadMyPredictions();
+    if (user) loadMyPredictions(matchId);
     else setMyPredictions([]);
-  }, [user, loadMyPredictions]);
+  }, [user, matchId, loadMyPredictions]);
 
   const { status: wsStatus, replayedNotice } = useMatchSocket(
-    MATCH_ID,
-    scorecard?.lastSeq || 0,
+    matchId,
+    0,
     {
       onBall: (msg) => {
+        if (msg.matchId && msg.matchId !== matchId) return;
         setBalls((prev) => {
           if (prev.some((b) => b.seq === msg.seq)) return prev;
           return [...prev, msg].slice(-80);
         });
         if (msg.scorecard) {
           setScorecard(msg.scorecard);
+          setMatches((prev) =>
+            prev.map((m) => (m.id === matchId ? { ...m, scorecard: msg.scorecard, lastSeq: msg.seq } : m))
+          );
         }
       },
       onReplayDone: (msg) => {
@@ -117,7 +144,7 @@ export default function App() {
       onOverComplete: (msg) => {
         if (msg.scorecard) setScorecard(msg.scorecard);
         if (msg.leaderboard) setLeaderboard(msg.leaderboard);
-        if (getStoredToken()) loadMyPredictions();
+        if (getStoredToken()) loadMyPredictions(matchId);
       },
       onMatchReset: (msg) => {
         setBalls([]);
@@ -127,6 +154,16 @@ export default function App() {
       },
     }
   );
+
+  function handleSelectMatch(nextId) {
+    if (nextId === matchId) return;
+    setBalls([]);
+    setScorecard(null);
+    setChatMessages([]);
+    setLeaderboard([]);
+    setMyPredictions([]);
+    setMatchId(nextId);
+  }
 
   function handleLogout() {
     clearAuthSession();
@@ -143,7 +180,7 @@ export default function App() {
         scorecard={scorecard}
         onSuccess={(loggedInUser) => {
           setUser(loggedInUser);
-          loadMatchData();
+          loadMatchData(matchId);
         }}
       />
     );
@@ -172,7 +209,7 @@ export default function App() {
             <span>{loadError}</span>
             <button
               type="button"
-              onClick={loadMatchData}
+              onClick={() => loadMatchData(matchId)}
               className="rounded-lg bg-rose-500/25 px-2.5 py-1 font-bold hover:bg-rose-500/35 cursor-pointer"
             >
               Retry
@@ -180,11 +217,17 @@ export default function App() {
           </div>
         )}
 
+        <MatchSwitcher
+          matches={matches}
+          activeMatchId={matchId}
+          onSelect={handleSelectMatch}
+        />
+
         <Scoreboard match={match} scorecard={scorecard} />
 
         {user?.role === 'admin' && match && (
           <AdminControls
-            matchId={MATCH_ID}
+            matchId={matchId}
             simulatorRunning={Boolean(match.simulatorRunning)}
             onStatusChange={(res) => {
               if (res?.match) setMatch((prev) => ({ ...prev, ...res.match, simulatorRunning: res.simulatorRunning ?? prev?.simulatorRunning }));
@@ -203,7 +246,7 @@ export default function App() {
           )}
           {activeTab === 'predict' && (
             <PredictionsPanel
-              matchId={MATCH_ID}
+              matchId={matchId}
               scorecard={scorecard}
               user={user}
               myPredictions={myPredictions}
@@ -214,7 +257,7 @@ export default function App() {
           )}
           {activeTab === 'chat' && (
             <ChatPanel
-              matchId={MATCH_ID}
+              matchId={matchId}
               messages={chatMessages}
               user={user}
               onSent={(m) =>
@@ -223,7 +266,7 @@ export default function App() {
               onRequireAuth={handleLogout}
             />
           )}
-          {activeTab === 'ask' && <AskPanel matchId={MATCH_ID} />}
+          {activeTab === 'ask' && <AskPanel key={matchId} matchId={matchId} />}
         </div>
 
         {/* Desktop view: 2-column stadium match centre */}
@@ -268,7 +311,7 @@ export default function App() {
 
             {desktopSideTab === 'predict' && (
               <PredictionsPanel
-                matchId={MATCH_ID}
+                matchId={matchId}
                 scorecard={scorecard}
                 user={user}
                 myPredictions={myPredictions}
@@ -279,7 +322,7 @@ export default function App() {
             )}
             {desktopSideTab === 'chat' && (
               <ChatPanel
-                matchId={MATCH_ID}
+                matchId={matchId}
                 messages={chatMessages}
                 user={user}
                 onSent={(m) =>
@@ -288,7 +331,7 @@ export default function App() {
                 onRequireAuth={handleLogout}
               />
             )}
-            {desktopSideTab === 'ask' && <AskPanel matchId={MATCH_ID} />}
+            {desktopSideTab === 'ask' && <AskPanel key={matchId} matchId={matchId} />}
           </div>
         </div>
       </main>
