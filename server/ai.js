@@ -471,3 +471,84 @@ export async function askTheMatch(question, match, cycleBalls) {
     source: 'deterministic',
   };
 }
+
+/**
+ * G2: Generate an AI innings summary with exactly 3 grounded highlights.
+ * Never invents numbers outside the stored innings stats snapshot.
+ */
+export async function generateInningsSummary(match, inningsStats) {
+  const topBatter = [...(inningsStats.batting || [])]
+    .sort((a, b) => b.runs - a.runs || a.balls - b.balls)[0] || null;
+  const bestBowler = [...(inningsStats.bowling || [])]
+    .sort((a, b) => b.wickets - a.wickets || a.runsConceded - b.runsConceded)[0] || null;
+  const biggestOver = [...(inningsStats.overSummaries || [])]
+    .sort((a, b) => b.runs - a.runs)[0] || null;
+
+  const summaryData = {
+    match: match.title,
+    innings: inningsStats.innings,
+    team: inningsStats.battingTeam.name,
+    bowlingTeam: inningsStats.bowlingTeam.name,
+    runs: inningsStats.runs,
+    wickets: inningsStats.wickets,
+    overs: inningsStats.overs,
+    runRate: inningsStats.runRate,
+    extras: inningsStats.extras?.total ?? 0,
+    topBatter: topBatter
+      ? { name: topBatter.name, runs: topBatter.runs, balls: topBatter.balls, fours: topBatter.fours, sixes: topBatter.sixes }
+      : null,
+    bestBowler: bestBowler
+      ? { name: bestBowler.name, wickets: bestBowler.wickets, runsConceded: bestBowler.runsConceded, overs: bestBowler.overs }
+      : null,
+    biggestOver: biggestOver ? { over: biggestOver.over, runs: biggestOver.runs } : null,
+  };
+
+  const fallbackHighlights = [
+    `${inningsStats.battingTeam.name} posted ${inningsStats.runs}/${inningsStats.wickets} in ${inningsStats.overs} overs (RR ${inningsStats.runRate}).`,
+    topBatter
+      ? `Top knock: ${topBatter.name} smashed ${topBatter.runs} off ${topBatter.balls} balls (${topBatter.fours} fours, ${topBatter.sixes} sixes).`
+      : `Solid team batting effort with ${inningsStats.extras?.total ?? 0} extras conceded.`,
+    bestBowler && bestBowler.wickets > 0
+      ? `Standout bowler: ${bestBowler.name} claimed ${bestBowler.wickets}/${bestBowler.runsConceded} in ${bestBowler.overs} overs.`
+      : biggestOver
+        ? `Momentum swing: Over ${biggestOver.over} was the biggest over with ${biggestOver.runs} runs.`
+        : `${inningsStats.bowlingTeam.name} kept things tight with ${inningsStats.extras?.total ?? 0} extras.`,
+  ];
+
+  const allowedNumbers = collectAllowedNumbers(summaryData);
+  const llm = await callLlm(
+    `INNINGS_DATA:\n${JSON.stringify(summaryData)}\n\nReturn JSON ONLY: {"highlights": ["highlight 1", "highlight 2", "highlight 3"]}`,
+    'You are a crisp T20 cricket analyst. Write EXACTLY 3 punchy one-sentence highlights (max 18 words each) using ONLY numbers and players present in INNINGS_DATA. Never invent stats or future outcomes.',
+    { timeoutMs: 4500, jsonMode: true }
+  );
+
+  let highlights = fallbackHighlights;
+  let source = 'deterministic';
+
+  if (llm?.text) {
+    try {
+      const parsed = JSON.parse(llm.text.replace(/```json|```/g, '').trim());
+      if (
+        Array.isArray(parsed?.highlights) &&
+        parsed.highlights.length === 3 &&
+        parsed.highlights.every((h) => typeof h === 'string' && h.trim().length > 5 && !hasInventedNumber(h, allowedNumbers))
+      ) {
+        highlights = parsed.highlights.map((h) => h.trim());
+        source = llm.provider;
+      }
+    } catch {
+      // Fallback already populated cleanly.
+    }
+  }
+
+  return {
+    innings: inningsStats.innings,
+    teamCode: inningsStats.battingTeam.code,
+    teamName: inningsStats.battingTeam.name,
+    runs: inningsStats.runs,
+    wickets: inningsStats.wickets,
+    overs: inningsStats.overs,
+    highlights,
+    source,
+  };
+}

@@ -1,5 +1,7 @@
 import express from 'express';
+import crypto from 'node:crypto';
 import { computeScorecard } from '../cricket.js';
+import { generateInningsSummary } from '../ai.js';
 
 export function createMatchesRouter({ db, auth, simulator, wsHub }) {
   const router = express.Router();
@@ -32,6 +34,7 @@ export function createMatchesRouter({ db, auth, simulator, wsHub }) {
 
       const cycleBalls = await db.getCycleBalls(match.id, match.currentCycle);
       const scorecard = computeScorecard(match, cycleBalls);
+      const summaries = await db.getInningsSummaries(match.id, match.currentCycle);
       res.json({
         match: {
           ...match,
@@ -40,6 +43,39 @@ export function createMatchesRouter({ db, auth, simulator, wsHub }) {
         },
         scorecard,
         balls: cycleBalls.slice(-60),
+        summaries,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // G2: AI Innings Summary (3 grounded highlights per completed innings)
+  router.get('/:id/summaries', async (req, res, next) => {
+    try {
+      const match = await db.getMatch(req.params.id);
+      if (!match) return res.status(404).json({ error: 'Match not found' });
+
+      const existing = await db.getInningsSummaries(match.id, match.currentCycle);
+      const cycleBalls = await db.getCycleBalls(match.id, match.currentCycle);
+      const scorecard = computeScorecard(match, cycleBalls);
+      const byInn = new Map(existing.map((s) => [s.innings, s]));
+
+      for (const inn of scorecard.innings) {
+        if (inn.isComplete && !byInn.has(inn.innings)) {
+          const generated = await generateInningsSummary(match, inn);
+          const saved = await db.saveInningsSummary({
+            id: crypto.randomUUID(),
+            matchId: match.id,
+            cycle: match.currentCycle,
+            ...generated,
+          });
+          if (saved) byInn.set(saved.innings, saved);
+        }
+      }
+
+      res.json({
+        summaries: [...byInn.values()].sort((a, b) => a.innings - b.innings),
       });
     } catch (err) {
       next(err);

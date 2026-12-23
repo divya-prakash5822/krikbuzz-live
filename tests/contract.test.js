@@ -247,6 +247,12 @@ describe('Krikbuzz Live required contract tests', () => {
     assert.equal(refused.data.refused, true);
   });
 
+  it('GET /api/matches/demo/summaries returns array cleanly (G2)', async () => {
+    const res = await req('/api/matches/demo/summaries');
+    assert.equal(res.status, 200);
+    assert.ok(Array.isArray(res.data.summaries));
+  });
+
   it('WebSocket fans out to 50 concurrent clients within 1s AND replays missed balls on reconnect', async () => {
     const initialList = await req('/api/matches/demo/balls?since=0');
     const currentLastSeq = initialList.data.lastSeq;

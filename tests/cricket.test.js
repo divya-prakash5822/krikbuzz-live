@@ -10,7 +10,7 @@ import {
 } from '../server/cricket.js';
 import { hashPassword, verifyPassword } from '../server/auth.js';
 import { createRateLimiter } from '../server/rateLimit.js';
-import { buildFallbackCommentary, moderateChatMessage, askTheMatch } from '../server/ai.js';
+import { buildFallbackCommentary, moderateChatMessage, askTheMatch, generateInningsSummary } from '../server/ai.js';
 
 describe('Cricket math engine (M2)', () => {
   it('formats legal balls as overs accurately (never .6)', () => {
@@ -141,5 +141,30 @@ describe('AI commentary, moderation & Ask grounding (M5, M6)', () => {
 
     const refuseRes = await askTheMatch('What is the weather forecast tomorrow?', match, balls);
     assert.equal(refuseRes.refused, true);
+  });
+
+  it('generates grounded 3-highlight AI innings summary (G2)', async () => {
+    const match = {
+      id: 'demo', title: 'IND vs AUS', venue: 'Wankhede', format: 'T10',
+      oversPerInnings: 10, currentCycle: 1, lastSeq: 60, tossSummary: 'IND bat',
+    };
+    const inningsStats = {
+      innings: 1,
+      battingTeam: { name: 'India', code: 'IND' },
+      bowlingTeam: { name: 'Australia', code: 'AUS' },
+      runs: 112,
+      wickets: 4,
+      overs: '10.0',
+      runRate: 11.2,
+      extras: { total: 5 },
+      batting: [{ name: 'Virat Kohli', runs: 48, balls: 24, fours: 4, sixes: 3 }],
+      bowling: [{ name: 'Pat Cummins', wickets: 2, runsConceded: 19, overs: '2.0' }],
+      overSummaries: [{ over: 7, runs: 22 }],
+    };
+    const summary = await generateInningsSummary(match, inningsStats);
+    assert.equal(summary.highlights.length, 3);
+    assert.match(summary.highlights[0], /112\/4/);
+    assert.match(summary.highlights[1], /Virat Kohli/);
+    assert.match(summary.highlights[2], /Pat Cummins/);
   });
 });

@@ -126,6 +126,31 @@ function mapChat(row) {
   };
 }
 
+function mapSummary(row) {
+  if (!row) return null;
+  const r = toPlain(row);
+  let highlights = [];
+  try {
+    highlights = JSON.parse(r.highlights_json || '[]');
+  } catch {
+    highlights = [];
+  }
+  return {
+    id: r.id,
+    matchId: r.match_id,
+    cycle: Number(r.cycle),
+    innings: Number(r.innings),
+    teamCode: r.team_code,
+    teamName: r.team_name,
+    runs: Number(r.runs),
+    wickets: Number(r.wickets),
+    overs: r.overs,
+    highlights,
+    source: r.source || 'deterministic',
+    createdAt: iso(r.created_at),
+  };
+}
+
 export { mapPublicUser };
 
 export async function createDatabase(options = {}) {
@@ -346,6 +371,28 @@ export async function createDatabase(options = {}) {
         );
         return res.rows.map(mapChat);
       },
+      async saveInningsSummary(s) {
+        const res = await pool.query(
+          `INSERT INTO innings_summaries (
+             id, match_id, cycle, innings, team_code, team_name, runs, wickets, overs, highlights_json, source, created_at
+           ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NOW())
+           ON CONFLICT (match_id, cycle, innings)
+           DO UPDATE SET highlights_json = EXCLUDED.highlights_json, source = EXCLUDED.source
+           RETURNING *`,
+          [
+            s.id, s.matchId, s.cycle, s.innings, s.teamCode, s.teamName,
+            s.runs, s.wickets, s.overs, JSON.stringify(s.highlights || []), s.source || 'deterministic',
+          ]
+        );
+        return mapSummary(res.rows[0]);
+      },
+      async getInningsSummaries(matchId, cycle) {
+        const res = await pool.query(
+          `SELECT * FROM innings_summaries WHERE match_id = $1 AND cycle = $2 ORDER BY innings ASC`,
+          [matchId, cycle]
+        );
+        return res.rows.map(mapSummary);
+      },
     };
   }
 
@@ -441,6 +488,16 @@ export async function createDatabase(options = {}) {
       `SELECT * FROM (
          SELECT * FROM chat_messages WHERE match_id = ? ORDER BY created_at DESC LIMIT ?
        ) sub ORDER BY created_at ASC`
+    ),
+    upsertSummary: db.prepare(
+      `INSERT INTO innings_summaries (
+         id, match_id, cycle, innings, team_code, team_name, runs, wickets, overs, highlights_json, source, created_at
+       ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+       ON CONFLICT(match_id, cycle, innings)
+       DO UPDATE SET highlights_json = excluded.highlights_json, source = excluded.source`
+    ),
+    getSummaries: db.prepare(
+      `SELECT * FROM innings_summaries WHERE match_id = ? AND cycle = ? ORDER BY innings ASC`
     ),
   };
 
@@ -555,6 +612,18 @@ export async function createDatabase(options = {}) {
     },
     async getRecentChat(matchId, limit = 60) {
       return stmts.getRecentChat.all(matchId, limit).map(mapChat);
+    },
+    async saveInningsSummary(s) {
+      const now = new Date().toISOString();
+      stmts.upsertSummary.run(
+        s.id, s.matchId, s.cycle, s.innings, s.teamCode, s.teamName,
+        s.runs, s.wickets, s.overs, JSON.stringify(s.highlights || []), s.source || 'deterministic', now
+      );
+      const list = stmts.getSummaries.all(s.matchId, s.cycle).map(mapSummary);
+      return list.find((item) => item.innings === s.innings) || null;
+    },
+    async getInningsSummaries(matchId, cycle) {
+      return stmts.getSummaries.all(matchId, cycle).map(mapSummary);
     },
   };
 }

@@ -90,6 +90,22 @@ export const SQLITE_SCHEMA = `
   );
 
   CREATE INDEX IF NOT EXISTS idx_chat_match_time ON chat_messages(match_id, created_at);
+
+  CREATE TABLE IF NOT EXISTS innings_summaries (
+    id TEXT PRIMARY KEY,
+    match_id TEXT NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+    cycle INTEGER NOT NULL DEFAULT 1,
+    innings INTEGER NOT NULL,
+    team_code TEXT NOT NULL,
+    team_name TEXT NOT NULL,
+    runs INTEGER NOT NULL,
+    wickets INTEGER NOT NULL,
+    overs TEXT NOT NULL,
+    highlights_json TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT 'deterministic',
+    created_at TEXT NOT NULL,
+    UNIQUE(match_id, cycle, innings)
+  );
 `;
 
 export const POSTGRES_SCHEMA = `
@@ -184,4 +200,20 @@ export const POSTGRES_SCHEMA = `
   );
 
   CREATE INDEX IF NOT EXISTS idx_chat_match_time ON chat_messages(match_id, created_at);
+
+  CREATE TABLE IF NOT EXISTS innings_summaries (
+    id TEXT PRIMARY KEY,
+    match_id TEXT NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+    cycle INTEGER NOT NULL DEFAULT 1,
+    innings INTEGER NOT NULL,
+    team_code TEXT NOT NULL,
+    team_name TEXT NOT NULL,
+    runs INTEGER NOT NULL,
+    wickets INTEGER NOT NULL,
+    overs TEXT NOT NULL,
+    highlights_json TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT 'deterministic',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE(match_id, cycle, innings)
+  );
 `;

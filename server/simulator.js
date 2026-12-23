@@ -1,5 +1,6 @@
 import { TEAMS, computeScorecard, scorePrediction } from './cricket.js';
-import { buildFallbackCommentary, generateBallCommentary } from './ai.js';
+import { buildFallbackCommentary, generateBallCommentary, generateInningsSummary } from './ai.js';
+import crypto from 'node:crypto';
 
 const WICKET_TYPES = ['caught', 'bowled', 'lbw', 'caught behind', 'run out'];
 
@@ -196,10 +197,33 @@ export function createSimulator({ db, wsHub, intervalMs = 3000 }) {
         scorecard: updatedScorecard,
       });
 
+      const matchWasInningsComplete = scorecard.innings[savedBall.innings - 1]?.isComplete || false;
+      const updatedInnings = updatedScorecard.innings[savedBall.innings - 1];
+      const justCompletedInnings = !matchWasInningsComplete && Boolean(updatedInnings?.isComplete);
+
       // 2. Settle predictions if this ball completed an over
       await settleOverIfComplete(match, savedBall, updatedScorecard);
 
-      // 3. Fire-and-forget AI commentary enrichment (updates DB + WS when ready)
+      // 3. Fire-and-forget AI innings summary (G2) when an innings finishes
+      if (justCompletedInnings && updatedInnings) {
+        generateInningsSummary(match, updatedInnings)
+          .then(async (summaryData) => {
+            const saved = await db.saveInningsSummary({
+              id: crypto.randomUUID(),
+              matchId: match.id,
+              cycle: match.currentCycle,
+              ...summaryData,
+            });
+            wsHub.broadcast(match.id, {
+              type: 'innings_summary',
+              matchId: match.id,
+              summary: saved,
+            });
+          })
+          .catch((err) => console.warn('[simulator] innings summary error:', err.message));
+      }
+
+      // 4. Fire-and-forget AI commentary enrichment (updates DB + WS when ready)
       if (!skipAsyncAi) {
         generateBallCommentary(savedBall)
           .then(async ({ commentary, source }) => {
