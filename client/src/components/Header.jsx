@@ -1,7 +1,7 @@
-import { LogOut, ShieldCheck, Wifi, WifiOff } from 'lucide-react';
+import { Bell, BellOff, LogOut, ShieldCheck, Wifi, WifiOff } from 'lucide-react';
 import { CricketBallIcon } from './CricketBrand.jsx';
 
-export default function Header({ user, wsStatus, replayedNotice, onLogout }) {
+export default function Header({ user, wsStatus, replayedNotice, wicketAlerts, onToggleWicketAlerts, onLogout }) {
   const isLive = wsStatus === 'live';
 
   return (
@@ -61,6 +61,21 @@ export default function Header({ user, wsStatus, replayedNotice, onLogout }) {
               )}
             </span>
           )}
+
+          <button
+            type="button"
+            onClick={onToggleWicketAlerts}
+            title={wicketAlerts ? 'Wicket alerts ON (click to mute)' : 'Enable wicket push alerts'}
+            aria-label={wicketAlerts ? 'Disable wicket push alerts' : 'Enable wicket push alerts'}
+            aria-pressed={wicketAlerts}
+            className={`inline-flex h-8 w-8 items-center justify-center rounded-full border transition-colors cursor-pointer ${
+              wicketAlerts
+                ? 'border-rose-400/50 bg-rose-500/20 text-rose-300'
+                : 'border-slate-700/80 bg-slate-950/75 text-slate-400 hover:border-slate-500 hover:text-white'
+            }`}
+          >
+            {wicketAlerts ? <Bell className="h-3.5 w-3.5" aria-hidden="true" /> : <BellOff className="h-3.5 w-3.5" aria-hidden="true" />}
+          </button>
 
           {user && (
             <div className="flex items-center gap-1.5">

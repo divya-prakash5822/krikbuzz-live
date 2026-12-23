@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Bot, Send, ShieldCheck } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Bot, Mic, MicOff, Send, ShieldCheck } from 'lucide-react';
 import { apiRequest } from '../api.js';
 
 const SUGGESTIONS = [
@@ -13,6 +13,9 @@ const SUGGESTIONS = [
 export default function AskPanel({ matchId }) {
   const [question, setQuestion] = useState('');
   const [loading, setLoading] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [voiceError, setVoiceError] = useState('');
+  const recognitionRef = useRef(null);
   const [history, setHistory] = useState([
     {
       role: 'assistant',
@@ -20,6 +23,50 @@ export default function AskPanel({ matchId }) {
       source: 'system',
     },
   ]);
+
+  const speechSupported = typeof window !== 'undefined' && Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+
+  useEffect(() => () => {
+    recognitionRef.current?.stop();
+  }, []);
+
+  function toggleVoice() {
+    if (!speechSupported) {
+      setVoiceError('Voice input is not supported in this browser.');
+      return;
+    }
+    setVoiceError('');
+    if (listening) {
+      recognitionRef.current?.stop();
+      setListening(false);
+      return;
+    }
+    try {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      const rec = new SpeechRecognition();
+      rec.lang = 'en-IN';
+      rec.interimResults = false;
+      rec.maxAlternatives = 1;
+      rec.onstart = () => setListening(true);
+      rec.onresult = (event) => {
+        const transcript = event.results?.[0]?.[0]?.transcript?.trim();
+        if (transcript) {
+          setQuestion(transcript);
+          submitQuestion(transcript);
+        }
+      };
+      rec.onerror = (event) => {
+        setVoiceError(event.error === 'not-allowed' ? 'Microphone permission denied.' : 'Could not hear clearly. Try again.');
+        setListening(false);
+      };
+      rec.onend = () => setListening(false);
+      recognitionRef.current = rec;
+      rec.start();
+    } catch {
+      setVoiceError('Unable to start voice recognition.');
+      setListening(false);
+    }
+  }
 
   async function submitQuestion(qText) {
     const clean = qText.trim();
@@ -107,32 +154,55 @@ export default function AskPanel({ matchId }) {
         )}
       </div>
 
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          submitQuestion(question);
-        }}
-        className="flex gap-2 border-t border-slate-800 bg-slate-900/60 p-3"
-      >
-        <label htmlFor="ask-input" className="sr-only">Ask a question about the match</label>
-        <input
-          id="ask-input"
-          type="text"
-          maxLength={300}
-          value={question}
-          onChange={(e) => setQuestion(e.target.value)}
-          placeholder="Ask about scorers, wickets, extras…"
-          className="flex-1 rounded-xl border border-slate-700 bg-slate-950/70 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-blue-400"
-        />
-        <button
-          type="submit"
-          disabled={loading || !question.trim()}
-          aria-label="Ask question"
-          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-500 text-white hover:bg-blue-400 disabled:opacity-40 transition-colors cursor-pointer"
+      <div className="border-t border-slate-800 bg-slate-900/60 p-3 space-y-1.5">
+        {(listening || voiceError) && (
+          <div className={`text-[11px] font-medium px-1 ${voiceError ? 'text-rose-300' : 'text-amber-300 animate-pulse'}`} role="status">
+            {voiceError || 'Listening… speak your cricket question (e.g. "Who is the top scorer?")'}
+          </div>
+        )}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            submitQuestion(question);
+          }}
+          className="flex gap-2"
         >
-          <Send className="h-4 w-4" aria-hidden="true" />
-        </button>
-      </form>
+          <label htmlFor="ask-input" className="sr-only">Ask a question about the match</label>
+          <input
+            id="ask-input"
+            type="text"
+            maxLength={300}
+            value={question}
+            onChange={(e) => setQuestion(e.target.value)}
+            placeholder={listening ? 'Listening…' : 'Ask or tap mic for voice…'}
+            className="flex-1 rounded-xl border border-slate-700 bg-slate-950/70 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-blue-400"
+          />
+          {speechSupported && (
+            <button
+              type="button"
+              onClick={toggleVoice}
+              title={listening ? 'Stop listening' : 'Voice Ask the match'}
+              aria-label={listening ? 'Stop voice input' : 'Ask by voice'}
+              aria-pressed={listening}
+              className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-colors cursor-pointer ${
+                listening
+                  ? 'border-rose-400 bg-rose-500 text-white animate-pulse'
+                  : 'border-slate-700 bg-slate-900 text-slate-300 hover:border-amber-400/60 hover:text-amber-300'
+              }`}
+            >
+              {listening ? <MicOff className="h-4 w-4" aria-hidden="true" /> : <Mic className="h-4 w-4" aria-hidden="true" />}
+            </button>
+          )}
+          <button
+            type="submit"
+            disabled={loading || !question.trim()}
+            aria-label="Ask question"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-500 text-white hover:bg-blue-400 disabled:opacity-40 transition-colors cursor-pointer"
+          >
+            <Send className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </form>
+      </div>
     </div>
   );
 }

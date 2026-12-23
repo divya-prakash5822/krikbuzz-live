@@ -12,8 +12,12 @@ A real-time, mobile-first cricket match centre with WebSocket ball-by-ball fan-o
 | **M4** Predictions & leaderboard | Done | Next-over bucket predictions (`0-5`, `6-10`, `11+`), locked when the over starts, DB-enforced unique constraint per fan per over, auto-scored on the 6th legal ball (`+10` exact, `+3` adjacent), live leaderboard pushed over WS. |
 | **M5** Fan chat | Done | Real-time match chat, sliding-window rate limit (`5 messages / 10 seconds` → HTTP `429`), fast rule-based + optional LLM moderation (abuse → HTTP `422`). |
 | **M6** Grounded AI | Done | (a) Asynchronous 1-line ball commentary generated from ball JSON only (never blocks live fan-out). (b) "Ask the match" answers strictly from DB-computed stats snapshot with post-LLM numeric guardrail & honest refusal for out-of-scope questions. |
-| **M7** Product quality | Done | Mobile-first responsive UI (bottom tabs on phone, 2-column match centre on desktop), loading/empty/error states, ARIA labels, `aria-live`, keyboard focus rings, skip link. |
-| Contract & unit tests | Done | `node --test` suites covering cricket math, scoring, rate limiter, moderation, AI guardrails, all required endpoints, and 50-client WS fan-out + replay. |
+| **M7** Product quality | Done | Mobile-first IPL night stadium UI (login/signup landing screen + match centre with 12 squads & 4 live matches), loading/empty/error states, ARIA labels, `aria-live`, keyboard focus rings, skip link. |
+| **G2** AI innings summary | Done | Generates 3 grounded highlights when an innings finishes, persisted in `innings_summaries`, pushed via WebSocket & `GET /api/matches/:id/summaries`. |
+| **Bonus:** PWA offline scorecard | Done | Web manifest + Service Worker (`client/public/sw.js`) + `localStorage` snapshot cache with offline status banner so the last scorecard remains readable offline. |
+| **Bonus:** Wicket push alerts | Done | Opt-in browser Notification API toggle + live in-app **WICKET!** alert toast for non-replayed wickets. |
+| **Bonus:** Voice Ask the Match | Done | Microphone button in Ask AI using Web Speech API (`en-IN`) to speak questions and submit directly to `/api/matches/:id/ask`. |
+| Contract & unit tests | Done | `node --test` suites covering cricket math, scoring, rate limiter, moderation, AI guardrails, innings summary, all required endpoints, and 50-client WS fan-out + replay. |
 
 ## Quick Start (Local)
 

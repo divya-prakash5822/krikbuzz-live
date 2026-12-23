@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Bot, List, MessageSquare, Target } from 'lucide-react';
+import { Bot, List, MessageSquare, Target, WifiOff } from 'lucide-react';
 import { apiRequest, clearAuthSession, getStoredToken, getStoredUser } from './api.js';
 import { useMatchSocket } from './hooks/useMatchSocket.js';
 import AuthPage from './components/AuthPage.jsx';
 import Header from './components/Header.jsx';
 import MatchSwitcher from './components/MatchSwitcher.jsx';
 import Scoreboard from './components/Scoreboard.jsx';
+import InningsSummaryCard from './components/InningsSummaryCard.jsx';
 import BallFeed from './components/BallFeed.jsx';
 import ScorecardTable from './components/ScorecardTable.jsx';
 import PredictionsPanel from './components/PredictionsPanel.jsx';
@@ -14,6 +15,24 @@ import AskPanel from './components/AskPanel.jsx';
 import AdminControls from './components/AdminControls.jsx';
 
 const DEFAULT_MATCH_ID = 'demo';
+const WICKET_PREF_KEY = 'krikbuzz_wicket_alerts';
+
+function readCachedMatch(id) {
+  try {
+    const raw = localStorage.getItem(`krikbuzz_cache_${id}`);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedMatch(id, payload) {
+  try {
+    localStorage.setItem(`krikbuzz_cache_${id}`, JSON.stringify(payload));
+  } catch {
+    // Ignore storage quota errors.
+  }
+}
 
 const TABS = [
   { id: 'live', label: 'Live', icon: List },
@@ -32,10 +51,20 @@ export default function App() {
   const [match, setMatch] = useState(null);
   const [scorecard, setScorecard] = useState(null);
   const [balls, setBalls] = useState([]);
+  const [summaries, setSummaries] = useState([]);
   const [chatMessages, setChatMessages] = useState([]);
   const [leaderboard, setLeaderboard] = useState([]);
   const [myPredictions, setMyPredictions] = useState([]);
   const [loadError, setLoadError] = useState('');
+  const [isOffline, setIsOffline] = useState(() => (typeof navigator !== 'undefined' ? !navigator.onLine : false));
+  const [wicketToast, setWicketToast] = useState(null);
+  const [wicketAlerts, setWicketAlerts] = useState(() => {
+    try {
+      return localStorage.getItem(WICKET_PREF_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
 
   const loadMatchesList = useCallback(async () => {
     try {
@@ -59,12 +88,56 @@ export default function App() {
       setMatch(matchRes.match);
       setScorecard(matchRes.scorecard);
       setBalls(matchRes.balls || []);
+      setSummaries(matchRes.summaries || []);
       setChatMessages(chatRes.messages || []);
       setLeaderboard(lbRes.leaderboard || []);
+      writeCachedMatch(targetId, {
+        match: matchRes.match,
+        scorecard: matchRes.scorecard,
+        balls: matchRes.balls || [],
+        summaries: matchRes.summaries || [],
+      });
     } catch (err) {
-      setLoadError(err.message || 'Failed to load live match data.');
+      const cached = readCachedMatch(targetId);
+      if (cached?.scorecard) {
+        setMatch(cached.match);
+        setScorecard(cached.scorecard);
+        setBalls(cached.balls || []);
+        setSummaries(cached.summaries || []);
+        setLoadError('You appear offline — showing the last cached scorecard.');
+      } else {
+        setLoadError(err.message || 'Failed to load live match data.');
+      }
     }
   }, [matchId]);
+
+  useEffect(() => {
+    const onOnline = () => setIsOffline(false);
+    const onOffline = () => setIsOffline(true);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
+
+  async function handleToggleWicketAlerts() {
+    if (!wicketAlerts && typeof Notification !== 'undefined' && Notification.permission === 'default') {
+      try {
+        await Notification.requestPermission();
+      } catch {
+        // In-app toast alerts still work even without OS permission.
+      }
+    }
+    const next = !wicketAlerts;
+    setWicketAlerts(next);
+    try {
+      localStorage.setItem(WICKET_PREF_KEY, String(next));
+    } catch {
+      // ignore
+    }
+  }
 
   const loadMyPredictions = useCallback(async (targetId = matchId) => {
     if (!getStoredToken()) {
@@ -120,7 +193,39 @@ export default function App() {
           setMatches((prev) =>
             prev.map((m) => (m.id === matchId ? { ...m, scorecard: msg.scorecard, lastSeq: msg.seq } : m))
           );
+          writeCachedMatch(matchId, {
+            match,
+            scorecard: msg.scorecard,
+            balls: [...balls.filter((b) => b.seq !== msg.seq), msg].slice(-60),
+            summaries,
+          });
         }
+        // Bonus: Wicket alert toast + browser push notification for live wickets
+        if (msg.isWicket && !msg.replayed) {
+          const text = `${msg.dismissedPlayer || msg.batter} (${msg.wicketType || 'out'}) b ${msg.bowler}`;
+          setWicketToast({ seq: msg.seq, text });
+          setTimeout(() => {
+            setWicketToast((curr) => (curr?.seq === msg.seq ? null : curr));
+          }, 5500);
+          if (wicketAlerts && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+            try {
+              new Notification(`WICKET! ${msg.scorecard?.battingTeam?.code || ''} ${msg.scorecard?.runs ?? ''}/${msg.scorecard?.wickets ?? ''}`, {
+                body: text,
+                icon: '/icon.svg',
+                tag: `wicket-${matchId}-${msg.seq}`,
+              });
+            } catch {
+              // ignore
+            }
+          }
+        }
+      },
+      onInningsSummary: (summary) => {
+        if (!summary) return;
+        setSummaries((prev) => {
+          const filtered = prev.filter((s) => !(s.cycle === summary.cycle && s.innings === summary.innings));
+          return [...filtered, summary].sort((a, b) => a.innings - b.innings);
+        });
       },
       onReplayDone: (msg) => {
         if (msg.scorecard) setScorecard(msg.scorecard);
@@ -148,6 +253,7 @@ export default function App() {
       },
       onMatchReset: (msg) => {
         setBalls([]);
+        setSummaries([]);
         if (msg.scorecard) setScorecard(msg.scorecard);
         setLeaderboard([]);
         setMyPredictions([]);
@@ -158,6 +264,7 @@ export default function App() {
   function handleSelectMatch(nextId) {
     if (nextId === matchId) return;
     setBalls([]);
+    setSummaries([]);
     setScorecard(null);
     setChatMessages([]);
     setLeaderboard([]);
@@ -200,10 +307,27 @@ export default function App() {
         user={user}
         wsStatus={wsStatus}
         replayedNotice={replayedNotice}
+        wicketAlerts={wicketAlerts}
+        onToggleWicketAlerts={handleToggleWicketAlerts}
         onLogout={handleLogout}
       />
 
       <main id="main-content" className="mx-auto max-w-6xl px-3 py-4 sm:px-5 space-y-4">
+        {isOffline && (
+          <div role="status" className="flex items-center gap-2 rounded-xl border border-amber-400/40 bg-amber-950/70 px-4 py-2.5 text-xs font-semibold text-amber-200 backdrop-blur-md">
+            <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Offline mode — displaying cached scorecard. Live updates will resume automatically when you reconnect.</span>
+          </div>
+        )}
+
+        {wicketToast && (
+          <div role="alert" aria-live="assertive" className="flex items-center justify-between gap-3 rounded-2xl border border-rose-400/60 bg-gradient-to-r from-rose-600/90 via-red-700/90 to-rose-600/90 px-4 py-3 text-xs sm:text-sm font-black text-white shadow-xl shadow-rose-900/50 animate-ball-pop">
+            <span>WICKET! {wicketToast.text}</span>
+            <button type="button" onClick={() => setWicketToast(null)} className="text-[11px] font-bold underline cursor-pointer">
+              Dismiss
+            </button>
+          </div>
+        )}
         {loadError && (
           <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-rose-500/40 bg-rose-950/60 px-4 py-3 text-xs text-rose-200 backdrop-blur-md">
             <span>{loadError}</span>
@@ -224,6 +348,8 @@ export default function App() {
         />
 
         <Scoreboard match={match} scorecard={scorecard} />
+
+        <InningsSummaryCard summaries={summaries} />
 
         {user?.role === 'admin' && match && (
           <AdminControls

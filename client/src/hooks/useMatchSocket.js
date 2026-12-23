@@ -82,6 +82,8 @@ export function useMatchSocket(matchId, initialSeq = 0, handlers = {}) {
           handlersRef.current.onChat?.(msg.message);
         } else if (msg.type === 'over_complete') {
           handlersRef.current.onOverComplete?.(msg);
+        } else if (msg.type === 'innings_summary') {
+          handlersRef.current.onInningsSummary?.(msg.summary);
         } else if (msg.type === 'match_reset') {
           if (typeof msg.lastSeq === 'number' && msg.lastSeq > lastSeqRef.current) {
             lastSeqRef.current = msg.lastSeq;
