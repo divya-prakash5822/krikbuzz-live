@@ -1,5 +1,9 @@
 # Krikbuzz Live
 
+> **Live Demo:** https://krikbuzz-live-e90l.onrender.com  
+> **Health Check:** https://krikbuzz-live-e90l.onrender.com/api/health  
+> **Demo Fan Login:** `fan@krikbuzz.live` / `Fan@1234` *(or click **Try Demo Fan Account** on the login page)*
+
 A real-time, mobile-first cricket match centre with WebSocket ball-by-ball fan-out, reconnect replay, over-run predictions, live leaderboard, AI-moderated fan chat, and strictly grounded match Q&A.
 
 ## Features Status
